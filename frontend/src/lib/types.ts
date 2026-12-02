@@ -218,6 +218,8 @@ export interface SyncerStatus {
   games: number;
   conflicts: number;
   checkedAt: number;
+  /** This Syncer build can't connect to launchers (Syncer's public release). */
+  noLauncherApi?: boolean;
 }
 
 /** One of Syncer's accounts: a person with their own saves. */
@@ -261,6 +263,8 @@ export interface Saves {
   error?: string;
   known: boolean;
   folders: SaveFolder[];
+  /** This Syncer build can't connect to launchers (Syncer's public release). */
+  noLauncherApi?: boolean;
 }
 
 export interface ScanState {

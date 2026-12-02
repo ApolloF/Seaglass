@@ -688,7 +688,7 @@ func (s *ProfileService) Switch(id string) (Profile, error) {
 	defer cancel()
 	cl, err := syncer.Dial(ctx, true)
 	if err != nil {
-		return s.c.profile.snapshot(), errors.New("Syncer didn't answer")
+		return s.c.profile.snapshot(), syncerUnreachable(err)
 	}
 	defer cl.Close()
 	if err := s.c.profile.switchTo(ctx, cl, id); err != nil {

@@ -184,18 +184,49 @@ func Dial(ctx context.Context, start bool) (*Client, error) {
 	if !inst.API() {
 		return nil, ErrOutdated // an older Syncer would open its window instead
 	}
-	cmd := exec.Command(inst.Exe, "--api")
+	return startAndDial(ctx, exec.Command(inst.Exe, "--api"), dialPipe, startWait)
+}
+
+// ErrNoLauncherAPI means Syncer is installed and new enough, but this build
+// of it leaves the launcher API out (Syncer's public release does), so it
+// never opens the pipe.
+var ErrNoLauncherAPI = errors.New("This Syncer build doesn't connect to launchers like Seaglass")
+
+// startWait is how long Dial waits for a started helper to open the pipe.
+var startWait = 8 * time.Second
+
+// startAndDial starts the "--api" helper and dials until the pipe is there.
+// The helper exits right away, with 0, in two cases: another Syncer serves
+// the pipe already (then the dial after it works), or this build has no
+// launcher API (then it doesn't, and that's ErrNoLauncherAPI rather than a
+// wait for an answer that never comes).
+func startAndDial(ctx context.Context, cmd *exec.Cmd, dial func(context.Context) (*Client, error), wait time.Duration) (*Client, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	_ = cmd.Process.Release()
-	deadline := time.Now().Add(8 * time.Second)
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }() // the helper may serve long after Dial returns
+	deadline := time.Now().Add(wait)
 	for {
-		c, err = dialPipe(ctx)
+		c, err := dial(ctx)
 		if err == nil || time.Now().After(deadline) || ctx.Err() != nil {
 			return c, err
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case werr := <-exited:
+			// One more try: a helper that found the pipe served
+			// already exits as quickly as one that can't serve it.
+			if c, err := dial(ctx); err == nil {
+				return c, nil
+			}
+			if werr == nil {
+				return nil, ErrNoLauncherAPI
+			}
+			return nil, fmt.Errorf("Syncer stopped right after starting (%v)", werr)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 }
 

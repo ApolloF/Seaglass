@@ -52,6 +52,7 @@ type Saves struct {
 	Error     string          `json:"error,omitempty"`
 	Known     bool            `json:"known"` // Syncer has save folders for this game
 	Folders   []syncer.Folder `json:"folders"`
+	NoAPI     bool            `json:"noLauncherApi,omitempty"` // this Syncer build can't connect to launchers
 }
 
 // SyncerStatus is how Seaglass and Syncer get on, for Settings.
@@ -70,6 +71,7 @@ type SyncerStatus struct {
 	Games       int    `json:"games"`
 	Conflicts   int    `json:"conflicts"`
 	CheckedAt   int64  `json:"checkedAt"`
+	NoAPI       bool   `json:"noLauncherApi,omitempty"` // this Syncer build can't connect to launchers
 }
 
 // Syncer reports Syncer's state. With start it starts Syncer (without its
@@ -96,7 +98,8 @@ func (s *SavesService) Syncer(start bool) SyncerStatus {
 	case err != nil && !start:
 		return out // not running, and not asked to start it
 	case err != nil:
-		out.Error = "Syncer didn't answer"
+		out.NoAPI = errors.Is(err, syncer.ErrNoLauncherAPI)
+		out.Error = syncerUnreachable(err).Error()
 		return out
 	}
 	defer cl.Close()
@@ -120,6 +123,16 @@ func (s *SavesService) Syncer(start bool) SyncerStatus {
 		out.LastBackup = st.LastBackup.Unix()
 	}
 	return out
+}
+
+// syncerUnreachable says why Syncer couldn't be reached once Seaglass
+// tried to start it: a build without the launcher API says so, anything
+// else is Syncer not answering.
+func syncerUnreachable(err error) error {
+	if errors.Is(err, syncer.ErrNoLauncherAPI) {
+		return err
+	}
+	return errors.New("Syncer didn't answer")
 }
 
 // SavesService is the game's saves, through Syncer.
@@ -171,7 +184,8 @@ func (s *SavesService) Saves(id int64, fresh bool) (Saves, error) {
 		return out, nil
 	}
 	if err != nil {
-		out.Error = "Syncer didn't answer"
+		out.NoAPI = errors.Is(err, syncer.ErrNoLauncherAPI)
+		out.Error = syncerUnreachable(err).Error()
 		if !start {
 			out.Error = "Syncer isn't running"
 		}
@@ -435,7 +449,7 @@ func (c *Core) savesBeforeStep(g library.Game, known *bool) launch.Step {
 				return nil
 			}
 			if err != nil {
-				return errors.New("Syncer didn't answer")
+				return syncerUnreachable(err)
 			}
 			defer cl.Close()
 			if _, err := cl.Status(ctx); err != nil {
@@ -539,7 +553,7 @@ func (c *Core) savesAfterStep(g library.Game, known *bool, wait bool) launch.Ste
 				return nil
 			}
 			if err != nil {
-				return errors.New("Syncer didn't answer")
+				return syncerUnreachable(err)
 			}
 			defer cl.Close()
 			if !*known {
