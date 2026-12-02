@@ -14,6 +14,13 @@ describe("savesSummary", () => {
     expect(savesSummary(s([], { installed: false }))?.action).toBe("get");
     expect(savesSummary(s([], { available: false }))?.tone).toBe("warn");
     expect(savesSummary(s([], { outdated: true, available: false }))?.action).toBe("get");
+    const quiet = savesSummary(s([], { available: false, error: "Syncer didn't answer" }));
+    expect(quiet?.text).toBe("Syncer didn't answer");
+    expect(quiet?.detail).not.toBe(quiet?.text);
+    expect(savesSummary(s([], { available: false, error: "Pipe busy" }))?.detail).toBe("Pipe busy");
+    const noApi = savesSummary(s([], { available: false, noLauncherApi: true, error: "This Syncer build doesn't connect to launchers like Seaglass" }));
+    expect(noApi).toMatchObject({ text: "Syncer can't connect to Seaglass", tone: "warn" });
+    expect(noApi?.action).toBeUndefined();
     expect(savesSummary(s([]))?.text).toBe("Not in Syncer");
     expect(savesSummary(s([f({ conflicts: 1 })]))?.text).toBe("2 versions of a save");
     expect(savesSummary(s([f({ newerOn: "TV-PC" })]))?.text).toBe("Newer save on TV-PC");
@@ -36,6 +43,8 @@ describe("syncerSummary", () => {
     expect(syncerSummary(st({ running: false }), true)).toMatchObject({ title: "Not running", tone: "muted", action: "start" });
     expect(syncerSummary(st({ running: false }), false)?.tone).toBe("warn");
     expect(syncerSummary(st({ connected: false, error: "Pipe busy" }), true)).toMatchObject({ detail: "Pipe busy", action: "open" });
+    // A build without the launcher API never runs it: not "Not running", which offers to start it.
+    expect(syncerSummary(st({ running: false, connected: false, noLauncherApi: true }), true)).toMatchObject({ title: "Can't connect to Seaglass", tone: "warn" });
     expect(syncerSummary(st({ conflicts: 1 }), true)?.title).toBe("A save has two versions");
     expect(syncerSummary(st({ conflicts: 3 }), true)?.title).toBe("3 saves have two versions");
     expect(syncerSummary(st({ paused: true }), true)?.title).toBe("Syncing paused");
