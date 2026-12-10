@@ -11,6 +11,12 @@ export interface SyncerSummary {
   action?: "get" | "update" | "start" | "open";
 }
 
+/** Why Seaglass can't use a Syncer build without the launcher API. */
+const noLauncherApiDetail =
+  "This build of Syncer leaves out the link to launchers (Syncer's public release is built that way), so Seaglass can't sync a game's saves before you play or switch accounts. Install a Syncer build with launcher support.";
+
+const didntAnswer = "Syncer didn't answer";
+
 /** Syncer itself in words, for Settings. */
 export function syncerSummary(s: SyncerStatus | null, startSyncer: boolean): SyncerSummary | null {
   if (!s) return null;
@@ -28,6 +34,7 @@ export function syncerSummary(s: SyncerStatus | null, startSyncer: boolean): Syn
       tone: "warn",
       action: "update",
     };
+  if (s.noLauncherApi) return { title: "Can't connect to Seaglass", detail: noLauncherApiDetail, tone: "warn" };
   if (!s.running)
     return {
       title: "Not running",
@@ -97,7 +104,15 @@ export function savesSummary(s: Saves | null): SavesSummary | null {
       tone: "warn",
       action: "get",
     };
-  if (!s.available) return { text: "Syncer didn't answer", detail: s.error || "Try again in a moment.", tone: "warn", action: "open" };
+  if (s.noLauncherApi) return { text: "Syncer can't connect to Seaglass", detail: noLauncherApiDetail, tone: "warn" };
+  if (!s.available)
+    return {
+      text: didntAnswer,
+      // The error is often the same words as the text; say something new then.
+      detail: s.error && s.error !== didntAnswer ? s.error : "Try again in a moment, or open Syncer to check on it.",
+      tone: "warn",
+      action: "open",
+    };
   if (!s.known) return { text: "Not in Syncer", detail: "Syncer has no saves for this game (yet). It picks up new games on its own.", tone: "muted", action: "open" };
 
   const conflicts = s.folders.reduce((n, f) => n + f.conflicts, 0);
