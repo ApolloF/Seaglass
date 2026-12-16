@@ -32,6 +32,7 @@
     standalone: "oklch(0.72 0.05 200)",
     folder: "oklch(0.7 0.02 240)",
     emulated: "oklch(0.72 0.15 350)",
+    manual: "oklch(0.74 0.1 170)",
   };
 
   const isActive = (kind: string, source?: string) =>

@@ -15,9 +15,18 @@ includes:
 
 tasks:
   build:
-    summary: Builds the application
+    summary: Builds the application and seaglass-cli
     cmds:
       - task: "{{.GOOS}}:build"
+      - task: cli
+
+  cli:
+    summary: Builds bin/seaglass-cli.exe, the command line next to Seaglass.exe (no Wails, a console program)
+    cmds:
+      - go build -trimpath -buildvcs=false -ldflags="-w -s" -o "{{.BIN_DIR}}/seaglass-cli.exe" ./cmd/seaglass-cli
+    env:
+      GOOS: windows
+      CGO_ENABLED: '0'
 
   package:
     summary: Packages a production build of the application

@@ -69,7 +69,7 @@ export interface Game {
     "sortTitle": string;
 
     /**
-     * steam, epic, gog, ea, ubisoft, battlenet, xbox, installer, shortcut, folder
+     * steam, epic, gog, ea, ubisoft, battlenet, xbox, installer, shortcut, folder, emulator, manual
      */
     "source": string;
 
@@ -104,8 +104,8 @@ export interface Game {
     "userExe"?: boolean;
 
     /**
-     * QuitArgs, with a program the user picked, make that program close
-     * the game (a launcher's quit command) instead of Seaglass ending it.
+     * QuitArgs make the game's program close the game (a launcher's or
+     * script's quit command) instead of Seaglass ending it.
      */
     "quitArgs"?: string;
 
@@ -197,6 +197,12 @@ export interface Game {
      */
     "console"?: Console | null;
     "meta"?: Meta | null;
+
+    /**
+     * User is what the user set in place of Meta's details; the metadata
+     * worker never touches it (see WithUser).
+     */
+    "user"?: UserMeta | null;
 }
 
 /**
@@ -250,4 +256,21 @@ export interface Meta {
      */
     "version"?: number;
     "artOverrides"?: string[] | null;
+}
+
+/**
+ * UserMeta is what the user set about a game in place of its store
+ * metadata. Refreshes and rematches never touch it; an empty field means
+ * the store's.
+ */
+export interface UserMeta {
+    "description"?: string;
+    "developers"?: string[] | null;
+    "publishers"?: string[] | null;
+    "genres"?: string[] | null;
+
+    /**
+     * YYYY-MM-DD
+     */
+    "releaseDate"?: string;
 }

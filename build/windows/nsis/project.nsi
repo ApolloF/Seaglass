@@ -5,7 +5,7 @@ Unicode true
 ## (%LOCALAPPDATA%\Programs\Seaglass, no administrator rights), so
 ## Seaglass can update itself later without a UAC prompt.
 ##
-## Build (after `wails3 build`), from this folder:
+## Build (after `wails3 build`, which also builds bin\seaglass-cli.exe), from this folder:
 ##   makensis -DARG_WAILS_AMD64_BINARY=..\..\..\bin\Seaglass.exe -DINFO_PRODUCTVERSION=1.0.0 project.nsi
 ## or from the repository root: `wails3 task installer VERSION=v1.0.0`.
 ##
@@ -30,6 +30,10 @@ Unicode true
 !endif
 !define INFO_COPYRIGHT      "(c) 2026 ApolloF, AGPL-3.0 License"
 !define PRODUCT_EXECUTABLE  "Seaglass.exe"
+!define CLI_EXECUTABLE      "seaglass-cli.exe"
+!ifndef ARG_CLI_BINARY
+    !define ARG_CLI_BINARY  "..\..\..\bin\seaglass-cli.exe"
+!endif
 !define UNINST_KEY_NAME     "Seaglass"
 # Seaglass was called WaterLauncher before 1.5.
 !define OLD_PRODUCTNAME     "WaterLauncher"
@@ -174,6 +178,8 @@ Section
 
     SetOutPath $INSTDIR
     !insertmacro wails.files
+    # The command line for scripts, next to the program it controls.
+    File "/oname=${CLI_EXECUTABLE}" "${ARG_CLI_BINARY}"
     # The license and the third-party notices go with the program.
     File "/oname=LICENSE.txt" "..\..\..\LICENSE"
     File "..\..\..\THIRD_PARTY_NOTICES.txt"
@@ -234,6 +240,7 @@ Section "uninstall"
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}.old"
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}.new"
+    Delete "$INSTDIR\${CLI_EXECUTABLE}"
     Delete "$INSTDIR\LICENSE.txt"
     Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"

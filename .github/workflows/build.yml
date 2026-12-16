@@ -115,7 +115,9 @@ jobs:
 
       - name: Sign
         if: env.SIGN == 'true' && env.SIGNPATH != 'true'
-        run: ./build/windows/sign.ps1 bin/Seaglass.exe
+        run: |
+          ./build/windows/sign.ps1 bin/Seaglass.exe
+          ./build/windows/sign.ps1 bin/seaglass-cli.exe
 
       - name: WebView2 bootstrapper
         run: wails3 generate webview2bootstrapper -dir build/windows/nsis
@@ -199,7 +201,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'Seaglass test'
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Seaglass'
           Start-Process bin/Seaglass-setup.exe -ArgumentList "/S /D=$dir" -Wait
-          if (-not (Test-Path "$dir\Seaglass.exe") -or -not (Test-Path "$dir\uninstall.exe")) { throw 'files missing after install' }
+          if (-not (Test-Path "$dir\Seaglass.exe") -or -not (Test-Path "$dir\seaglass-cli.exe") -or -not (Test-Path "$dir\uninstall.exe")) { throw 'files missing after install' }
           $ver = (Get-ItemProperty $key).DisplayVersion
           if ($ver -ne $env:WL_NUM) { throw "uninstall entry says $ver, expected $env:WL_NUM" }
           $q = Start-Process "$dir\Seaglass.exe" -ArgumentList '--quit' -PassThru
@@ -212,7 +214,7 @@ jobs:
           if (-not $p.WaitForExit(20000)) { throw 'Seaglass did not quit when asked' }
           Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
           for ($i = 0; $i -lt 30 -and (Test-Path "$dir\Seaglass.exe"); $i++) { Start-Sleep -Seconds 1 }
-          if (Test-Path "$dir\Seaglass.exe") { throw 'files left after uninstall' }
+          if ((Test-Path "$dir\Seaglass.exe") -or (Test-Path "$dir\seaglass-cli.exe")) { throw 'files left after uninstall' }
           if (Test-Path $key) { throw 'uninstall entry left' }
           Get-Content "$env:APPDATA\Seaglass\seaglass.log" -ErrorAction SilentlyContinue | Select-Object -Last 10
           $crash = "$env:APPDATA\Seaglass\crash.log"
@@ -252,7 +254,7 @@ jobs:
 
       - name: Checksums
         run: |
-          foreach ($f in 'Seaglass.exe', 'Seaglass-setup.exe') {
+          foreach ($f in 'Seaglass.exe', 'Seaglass-setup.exe', 'seaglass-cli.exe') {
             $h = (Get-FileHash "bin/$f" -Algorithm SHA256).Hash.ToLower()
             "$h  $f" | Out-File "bin/$f.sha256" -Encoding ascii
           }
@@ -265,6 +267,8 @@ jobs:
             bin/Seaglass.exe.sha256
             bin/Seaglass-setup.exe
             bin/Seaglass-setup.exe.sha256
+            bin/seaglass-cli.exe
+            bin/seaglass-cli.exe.sha256
 
       - name: Release notes
         if: startsWith(github.ref, 'refs/tags/v')
@@ -290,5 +294,7 @@ jobs:
             bin/Seaglass-setup.exe.sha256
             bin/Seaglass.exe
             bin/Seaglass.exe.sha256
+            bin/seaglass-cli.exe
+            bin/seaglass-cli.exe.sha256
             LICENSE
             THIRD_PARTY_NOTICES.txt

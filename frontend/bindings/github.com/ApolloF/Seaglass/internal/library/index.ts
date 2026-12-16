@@ -4,5 +4,6 @@
 export type {
     Console,
     Game,
-    Meta
+    Meta,
+    UserMeta
 } from "./models.js";

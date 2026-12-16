@@ -96,6 +96,9 @@ func TestParseArgs(t *testing.T) {
 	if a := ParseArgs([]string{"--play", "7"}); a.Play != 7 || a.Tray {
 		t.Errorf("ParseArgs(--play 7) = %+v", a)
 	}
+	if a := ParseArgs([]string{`C:\Seaglass.exe`, "--for-cli"}); !a.ForCLI || a.Tray || a.Updated {
+		t.Errorf("ParseArgs(--for-cli) = %+v", a)
+	}
 	if a := ParseArgs([]string{"--quit"}); !a.Quit {
 		t.Errorf("ParseArgs(--quit) = %+v", a)
 	}

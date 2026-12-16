@@ -139,6 +139,8 @@ export interface Settings {
   achievements: boolean;
   /** Show hidden achievements before they're unlocked (spoilers). */
   showHiddenAchievements: boolean;
+  /** Close the control pipe scripts and seaglass-cli use (per PC). */
+  noControlAPI: boolean;
   /** The first-start welcome was seen (or skipped). */
   welcomed: boolean;
 }

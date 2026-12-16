@@ -64,6 +64,7 @@ type Core struct {
 	external *externalWatch
 	ach      *achState
 	profile  *profileState
+	api      *controlAPI // the control pipe scripts and seaglass-cli use
 	// setMu makes settings changes one at a time (read, change, save), so
 	// settings taken from another PC don't undo one made here.
 	setMu sync.Mutex
@@ -111,6 +112,7 @@ func NewCore(version string) (*Core, error) {
 	c.ach = newAchState(c, c.owned.client, c.meta.client)
 	c.profile = newProfileState(c)
 	c.ctl = newControllerState(c)
+	c.api = newControlAPI(c, ControlPipe, DevAllowed(version))
 	return c, nil
 }
 
@@ -142,6 +144,7 @@ func (c *Core) Start() {
 		logx.Printf("start with Windows: now starts %s", exe)
 	}
 	c.RequestScan()
+	c.api.set(!c.Settings.Get().NoControlAPI)
 	go func() {
 		if !c.Manifest.Stale() {
 			return
@@ -172,6 +175,7 @@ func (c *Core) Start() {
 
 // Stop ends background work and saves the library.
 func (c *Core) Stop() {
+	c.api.set(false)
 	c.Launch.Close()
 	if c.ctl != nil {
 		c.ctl.end()
@@ -352,7 +356,7 @@ func (c *Core) gamesChanged(ids ...int64) {
 	out := make([]library.Game, 0, len(ids))
 	for _, id := range ids {
 		if g, ok := c.Lib.Get(id); ok {
-			out = append(out, g)
+			out = append(out, g.WithUser())
 		}
 	}
 	if len(out) > 0 {

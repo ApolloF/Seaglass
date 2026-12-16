@@ -18,10 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/Microsoft/go-winio"
-	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/ApolloF/Seaglass/internal/platform"
@@ -199,65 +197,29 @@ func Dial(ctx context.Context, start bool) (*Client, error) {
 	}
 }
 
-func dialPipe(ctx context.Context) (*Client, error) {
+func dialPipe(ctx context.Context) (*Client, error) { return DialPipe(ctx, Pipe) }
+
+// DialPipe connects to a Syncer API served on the named pipe name (Pipe,
+// or a test's), without starting anything.
+func DialPipe(ctx context.Context, name string) (*Client, error) {
 	dctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	conn, err := winio.DialPipeContext(dctx, Pipe)
+	conn, err := winio.DialPipeContext(dctx, name)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkServer(conn); err != nil {
+	// Served by a process of this Windows user, so another account can't
+	// pose as Syncer.
+	if err := platform.CheckPipeServer(conn); err != nil {
 		conn.Close()
+		if errors.Is(err, platform.ErrPipeOtherUser) {
+			err = errors.New("the Syncer pipe belongs to another user")
+		}
 		return nil, err
 	}
 	c := &Client{conn: conn, pending: map[int64]chan response{}, closed: make(chan struct{})}
 	go c.read()
 	return c, nil
-}
-
-// checkServer makes sure the pipe is served by a process of this Windows
-// user, so another account can't pose as Syncer.
-func checkServer(conn net.Conn) error {
-	f, ok := conn.(interface{ Fd() uintptr })
-	if !ok {
-		return errors.New("can't check who serves the Syncer pipe")
-	}
-	var pid uint32
-	if err := getNamedPipeServerProcessID(windows.Handle(f.Fd()), &pid); err != nil {
-		return err
-	}
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return err
-	}
-	defer windows.CloseHandle(h)
-	var tok windows.Token
-	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok); err != nil {
-		return err
-	}
-	defer tok.Close()
-	theirs, err := tok.GetTokenUser()
-	if err != nil {
-		return err
-	}
-	mine, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return err
-	}
-	if !windows.EqualSid(theirs.User.Sid, mine.User.Sid) {
-		return errors.New("the Syncer pipe belongs to another user")
-	}
-	return nil
-}
-
-var procGetNamedPipeServerProcessID = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetNamedPipeServerProcessId")
-
-func getNamedPipeServerProcessID(h windows.Handle, pid *uint32) error {
-	r, _, err := procGetNamedPipeServerProcessID.Call(uintptr(h), uintptr(unsafe.Pointer(pid)))
-	if r == 0 {
-		return err
-	}
-	return nil
 }
 
 // OnNotify sets a function for notifications Syncer sends ("changed").
@@ -424,6 +386,14 @@ func (c *Client) SyncLauncherData(ctx context.Context, launcher, path string) (L
 	var d LauncherData
 	err := c.Call(ctx, "launcherData", map[string]any{"launcher": launcher, "path": path}, &d)
 	return d, err
+}
+
+// AddFolder has Syncer sync and back up a game's save folder (an absolute
+// path to an existing folder), as adding it in Syncer's window does. It
+// can take minutes while Syncer shares the folder with the other PCs.
+// Syncer before this answers with an error UnknownMethod recognises.
+func (c *Client) AddFolder(ctx context.Context, label, path string) error {
+	return c.Call(ctx, "addFolder", map[string]any{"label": label, "path": path, "sync": true}, nil)
 }
 
 // MinVersion is the first Syncer release with the launcher API.

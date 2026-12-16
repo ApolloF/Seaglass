@@ -32,7 +32,10 @@ const Shared = "shared"
 const (
 	fileVersion = 1
 	maxFile     = 16 << 20 // bytes read from another PC's file
-	maxPlaytime = 100 * 365 * 24 * 3600
+	// MaxPlaytime is the most playtime a game can have.
+	MaxPlaytime = 100 * 365 * 24 * 3600
+	maxAdjust   = 1 << 50 // seconds a file's corrections can add or take away
+	maxFixes    = 50      // corrections kept per game for undoing
 )
 
 // Game is one game in one PC's file.
@@ -41,6 +44,20 @@ type Game struct {
 	Playtime     int64            `json:"playtime,omitempty"`   // seconds played on this PC
 	LastPlayed   int64            `json:"lastPlayed,omitempty"` // unix seconds
 	Achievements map[string]int64 `json:"achievements,omitempty"`
+	// Adjust is what corrections made on this PC add to the owner's total
+	// (negative: take away). It isn't clamped like Playtime: a correction
+	// may take away time played on other PCs.
+	Adjust int64 `json:"adjust,omitempty"`
+	// Fixes are those corrections, oldest first, for undoing them.
+	Fixes []Fix `json:"fixes,omitempty"`
+}
+
+// Fix is one correction of a game's total playtime: from Old to New
+// seconds, at unix time At.
+type Fix struct {
+	At  int64 `json:"at"`
+	Old int64 `json:"old"`
+	New int64 `json:"new"`
 }
 
 // File is one PC's file for one owner.
@@ -53,9 +70,10 @@ type File struct {
 	SettingsAt int64            `json:"settingsAt,omitempty"` // when those settings were saved (0: never)
 }
 
-// Total is one game summed over an owner's PCs.
+// Total is one key summed over an owner's PCs.
 type Total struct {
 	Playtime     int64
+	Adjust       int64 // corrections, unclamped (see Merged.Game)
 	LastPlayed   int64
 	Achievements map[string]int64 // id → unlock time (0 when unknown)
 }
@@ -220,8 +238,10 @@ func decode(b []byte) (*File, error) {
 			delete(f.Games, k)
 			continue
 		}
-		g.Playtime = min(max(g.Playtime, 0), maxPlaytime)
+		g.Playtime = min(max(g.Playtime, 0), MaxPlaytime)
 		g.LastPlayed = max(g.LastPlayed, 0)
+		g.Adjust = clampAdjust(g.Adjust)
+		g.Fixes = keepFixes(nil, g.Fixes...)
 		for id, at := range g.Achievements {
 			if id == "" || len(id) > 200 {
 				delete(g.Achievements, id)
@@ -295,11 +315,13 @@ func (s *Store) SetOwner(owner string) (bool, error) {
 func mergeInto(dst, src *File) {
 	for k, g := range src.Games {
 		d := dst.game(k, g.Title)
-		d.Playtime = min(d.Playtime+g.Playtime, maxPlaytime)
+		d.Playtime = min(d.Playtime+g.Playtime, MaxPlaytime)
 		d.LastPlayed = max(d.LastPlayed, g.LastPlayed)
 		for id, at := range g.Achievements {
 			d.addAchievement(id, at)
 		}
+		d.Adjust = clampAdjust(d.Adjust + g.Adjust)
+		d.Fixes = keepFixes(d.Fixes, g.Fixes...)
 	}
 	if src.SettingsAt > dst.SettingsAt || dst.Settings == nil {
 		dst.Settings, dst.SettingsAt = src.Settings, src.SettingsAt
@@ -344,7 +366,7 @@ func (s *Store) AddPlaytime(key, title string, secs int64) {
 	}
 	s.change(func(f *File) bool {
 		g := f.game(key, title)
-		g.Playtime = min(g.Playtime+secs, maxPlaytime)
+		g.Playtime = min(g.Playtime+secs, MaxPlaytime)
 		return true
 	})
 }
@@ -405,11 +427,13 @@ func (s *Store) Seed(games map[string]Game, settings json.RawMessage) {
 				continue
 			}
 			d := f.game(k, g.Title)
-			d.Playtime = min(d.Playtime+max(g.Playtime, 0), maxPlaytime)
+			d.Playtime = min(d.Playtime+max(g.Playtime, 0), MaxPlaytime)
 			d.LastPlayed = max(d.LastPlayed, g.LastPlayed)
 			for id, at := range g.Achievements {
 				d.addAchievement(id, at)
 			}
+			d.Adjust = clampAdjust(d.Adjust + g.Adjust)
+			d.Fixes = keepFixes(d.Fixes, g.Fixes...)
 		}
 		if f.Settings == nil && settings != nil {
 			f.Settings = compact(settings) // SettingsAt 0: any PC's saved settings are newer
@@ -506,6 +530,10 @@ func writeAtomic(path string, b []byte) error {
 func (s *Store) Merged() Merged {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.mergedLocked()
+}
+
+func (s *Store) mergedLocked() Merged {
 	m := Merged{Games: map[string]Total{}}
 	files := []*File{s.mine}
 	pcs := []string{s.pcName}
@@ -550,7 +578,8 @@ func (s *Store) Merged() Merged {
 	for i, f := range files {
 		for k, g := range f.Games {
 			t := m.Games[k]
-			t.Playtime = min(t.Playtime+g.Playtime, maxPlaytime)
+			t.Playtime = min(t.Playtime+g.Playtime, MaxPlaytime)
+			t.Adjust = clampAdjust(t.Adjust + g.Adjust)
 			t.LastPlayed = max(t.LastPlayed, g.LastPlayed)
 			for id, at := range g.Achievements {
 				if t.Achievements == nil {

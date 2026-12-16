@@ -38,7 +38,7 @@ func (s *LibraryService) ServiceShutdown() error {
 }
 
 // Games returns every game in the library.
-func (s *LibraryService) Games() []library.Game { return s.c.Lib.Games() }
+func (s *LibraryService) Games() []library.Game { return s.c.games() }
 
 // Game returns one game.
 func (s *LibraryService) Game(id int64) (library.Game, error) {
@@ -46,7 +46,17 @@ func (s *LibraryService) Game(id int64) (library.Game, error) {
 	if !ok {
 		return g, library.ErrNotFound
 	}
-	return g, nil
+	return g.WithUser(), nil
+}
+
+// games are the library's games as the interface and the control pipe
+// show them: with the details the user set over the store's.
+func (c *Core) games() []library.Game {
+	gs := c.Lib.Games()
+	for i := range gs {
+		gs[i] = gs[i].WithUser()
+	}
+	return gs
 }
 
 // ScanState reports what the scanner is doing.
@@ -68,30 +78,53 @@ func (s *LibraryService) SetHidden(id int64, on bool) (library.Game, error) {
 // SetPadMode picks how a controller reaches the game: "" (auto), "native",
 // "xbox" (Seaglass's virtual Xbox controller) or "steam" (Steam Input).
 func (s *LibraryService) SetPadMode(id int64, mode string) (library.Game, error) {
-	switch mode {
-	case "", "auto":
-		mode = ""
-	case "native", "xbox", "steam":
-	default:
-		return library.Game{}, errors.New("unknown controller mode")
+	mode, err := padModeOf(mode)
+	if err != nil {
+		return library.Game{}, err
 	}
 	return s.update(id, func(g *library.Game) { g.PadMode = mode })
 }
 
+// padModeOf checks a controller mode, "auto" being "".
+func padModeOf(mode string) (string, error) {
+	switch mode {
+	case "", "auto":
+		return "", nil
+	case "native", "xbox", "steam":
+		return mode, nil
+	}
+	return "", errors.New("unknown controller mode")
+}
+
 // Rename sets the title shown for a game ("" restores the found one).
 func (s *LibraryService) Rename(id int64, title string) (library.Game, error) {
+	title, err := cleanTitle(title)
+	if err != nil {
+		return library.Game{}, err
+	}
+	return s.update(id, func(g *library.Game) { setTitle(g, title) })
+}
+
+// cleanTitle checks a title the user gives a game.
+func cleanTitle(title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if len(title) > 200 {
-		return library.Game{}, errors.New("title is too long")
+		return "", errors.New("title is too long")
 	}
-	return s.update(id, func(g *library.Game) {
-		g.CustomTitle = title
-		if title != "" {
-			g.SortTitle = scan.SortTitle(title)
-		} else {
-			g.SortTitle = scan.SortTitle(g.Title)
-		}
-	})
+	if !plainText(title) {
+		return "", errors.New("a title must be one line of plain text")
+	}
+	return title, nil
+}
+
+// setTitle shows title for g ("" the found one).
+func setTitle(g *library.Game, title string) {
+	g.CustomTitle = title
+	if title != "" {
+		g.SortTitle = scan.SortTitle(title)
+	} else {
+		g.SortTitle = scan.SortTitle(g.Title)
+	}
 }
 
 // ConfirmMatch accepts the game's identity, so it no longer waits for a check in New on this PC.
@@ -107,6 +140,9 @@ func (s *LibraryService) ChooseExe(id int64) (library.Game, error) {
 	}
 	p, err := pickProgram(g)
 	if err != nil || p == "" {
+		return g, err
+	}
+	if err := s.c.Lib.SetManualProgram(id, p); err != nil {
 		return g, err
 	}
 	return s.update(id, func(g *library.Game) {
@@ -191,61 +227,110 @@ var confirmLaunch = askYesNo
 // game can be started through a launcher or script this way (a figure
 // portal's boot script, say).
 func (s *LibraryService) SetLaunch(id int64, exe, args, quitArgs string) (library.Game, error) {
-	args, quitArgs = strings.TrimSpace(args), strings.TrimSpace(quitArgs)
-	for _, a := range []string{args, quitArgs} {
-		if len(a) > 2000 || !plainText(a) {
-			return library.Game{}, errors.New("arguments must be one line of plain text, at most 2000 characters")
-		}
+	if err := checkArgs(args, quitArgs); err != nil {
+		return library.Game{}, err
 	}
 	g, ok := s.c.Lib.Get(id)
 	if !ok {
 		return g, library.ErrNotFound
 	}
-	if g.Exe == "" || g.LaunchURI != "" {
-		return g, errors.New(g.DisplayTitle() + " starts through its store: choose a program first")
-	}
-	exe = strings.TrimSpace(exe)
-	same := exe == "" || strings.EqualFold(filepath.Clean(exe), g.Exe)
-	if same {
-		exe = g.Exe
-	} else {
-		exe = filepath.Clean(exe)
+	ch, err := checkLaunch(g, exe, args, quitArgs, func(exe string) error {
 		if p, ok := s.c.picked.Load(id); !ok || !strings.EqualFold(p.(string), exe) {
-			return g, errors.New("choose the program with Choose program…")
+			return errors.New("choose the program with Choose program…")
 		}
-		if !isProgram(exe) || !platform.IsFile(exe) {
-			return g, errProgram
-		}
+		return nil
+	})
+	if err != nil || ch.unchanged {
+		return g, err
 	}
-	if platform.IsScript(exe) {
-		for _, a := range []string{args, quitArgs} {
-			if err := platform.CheckScriptArgs(a); err != nil {
-				return g, err
-			}
-		}
-	}
-	if same && args == g.Args && quitArgs == g.QuitArgs {
-		return g, nil
-	}
-	if next := g; quitArgs != "" {
-		next.Exe, next.QuitArgs = exe, quitArgs
-		if !quitsWithArgs(next) {
-			return g, errors.New("quit arguments only work with a launcher or script: the game's own program would start it a second time")
-		}
-	}
-	msg := "Start " + g.DisplayTitle() + " with:\n\n" + platform.CommandLine(exe, args)
-	if quitArgs != "" {
-		msg += "\n\nQuit game runs:\n\n" + platform.CommandLine(exe, quitArgs)
+	msg := "Start " + g.DisplayTitle() + " with:\n\n" + platform.CommandLine(ch.exe, ch.args)
+	if ch.quitArgs != "" {
+		msg += "\n\nQuit game runs:\n\n" + platform.CommandLine(ch.exe, ch.quitArgs)
 	}
 	if !confirmLaunch("Save launch options?", msg) {
 		return g, errNotSaved
 	}
 	s.c.picked.Delete(id)
-	return s.update(id, func(g *library.Game) {
-		if !same {
-			g.Exe, g.WorkDir, g.UserExe, g.LaunchURI = exe, filepath.Dir(exe), true, ""
+	return s.applyLaunch(ch)
+}
+
+// checkArgs checks a game's command-line and quit arguments.
+func checkArgs(args, quitArgs string) error {
+	for _, a := range []string{strings.TrimSpace(args), strings.TrimSpace(quitArgs)} {
+		if len(a) > 2000 || !plainText(a) {
+			return errors.New("arguments must be one line of plain text, at most 2000 characters")
 		}
-		g.Args, g.QuitArgs, g.UserArgs = args, quitArgs, true
+	}
+	return nil
+}
+
+// launchChange is a checked change of a game's launch options.
+type launchChange struct {
+	id                  int64
+	manual              bool
+	exe, args, quitArgs string
+	same                bool // the program stays
+	unchanged           bool // nothing changes
+}
+
+// checkLaunch checks new launch options for g: its program (exe, "" for
+// the one it has), arguments and quit arguments. A new program must also
+// pass allowed: picked in Windows' picker (the interface), or named by
+// the control pipe.
+func checkLaunch(g library.Game, exe, args, quitArgs string, allowed func(exe string) error) (launchChange, error) {
+	if err := checkArgs(args, quitArgs); err != nil {
+		return launchChange{}, err
+	}
+	ch := launchChange{id: g.ID, manual: g.IsManual(), args: strings.TrimSpace(args), quitArgs: strings.TrimSpace(quitArgs)}
+	if g.Exe == "" || g.LaunchURI != "" {
+		return ch, errors.New(g.DisplayTitle() + " starts through its store: choose a program first")
+	}
+	exe = strings.TrimSpace(exe)
+	ch.same = exe == "" || strings.EqualFold(filepath.Clean(exe), g.Exe)
+	if ch.same {
+		ch.exe = g.Exe
+	} else {
+		ch.exe = filepath.Clean(exe)
+		if err := allowed(ch.exe); err != nil {
+			return ch, err
+		}
+		if !isProgram(ch.exe) {
+			return ch, errProgram
+		}
+	}
+	if platform.IsScript(ch.exe) {
+		for _, a := range []string{ch.args, ch.quitArgs} {
+			if err := platform.CheckScriptArgs(a); err != nil {
+				return ch, err
+			}
+		}
+	}
+	if ch.same && ch.args == g.Args && ch.quitArgs == g.QuitArgs {
+		ch.unchanged = true
+		return ch, nil
+	}
+	if next := g; ch.quitArgs != "" {
+		next.Exe, next.QuitArgs = ch.exe, ch.quitArgs
+		if !quitsWithArgs(next) {
+			return ch, errors.New("quit arguments only work with a launcher or script: the game's own program would start it a second time")
+		}
+	}
+	return ch, nil
+}
+
+// applyLaunch saves checked launch options; scans keep them. A game added
+// by hand is known by its program, so a new one is its new key.
+func (s *LibraryService) applyLaunch(ch launchChange) (library.Game, error) {
+	if !ch.same && ch.manual {
+		if err := s.c.Lib.SetManualProgram(ch.id, ch.exe); err != nil {
+			return library.Game{}, err
+		}
+	}
+	return s.update(ch.id, func(g *library.Game) {
+		if !ch.same {
+			g.Exe, g.WorkDir, g.UserExe, g.LaunchURI = ch.exe, filepath.Dir(ch.exe), true, ""
+		}
+		g.Args, g.QuitArgs, g.UserArgs = ch.args, ch.quitArgs, true
 	})
 }
 
@@ -258,8 +343,12 @@ func (s *LibraryService) ResetLaunch(id int64) (library.Game, error) {
 		if k := g.Console; k != nil {
 			g.Exe, g.Args, g.WorkDir = k.Exe, k.Args, k.EmuDir
 		}
+		if g.IsManual() {
+			// No scan finds it: it keeps its program, without arguments.
+			g.UserExe, g.Args = true, ""
+		}
 	})
-	if err == nil && g.Console == nil {
+	if err == nil && g.Console == nil && !g.IsManual() {
 		s.c.RequestScan() // the scan finds the game's own program again
 	}
 	return g, err
@@ -381,7 +470,7 @@ func (s *LibraryService) SetArt(id int64, kind, art string) (library.Game, error
 		if g.Meta == nil {
 			g.Meta = &library.Meta{}
 		}
-		set = meta.SetArt(g.Meta, k, art, platform.CacheDir("art"))
+		set = meta.SetArt(g.Meta, k, art, artDir())
 	})
 	if err == nil && !set {
 		err = errors.New("that picture isn't available anymore")
@@ -425,7 +514,7 @@ func (s *LibraryService) update(id int64, fn func(*library.Game)) (library.Game,
 	if err == nil {
 		s.c.gamesChanged(id)
 	}
-	return g, err
+	return g.WithUser(), err
 }
 
 // SettingsService is the user's preferences.
@@ -482,6 +571,9 @@ func (c *Core) saveSettings(v settings.Settings) (settings.Settings, error) {
 	}
 	if saved.Achievements != old.Achievements || saved.ShowHiddenAchievements != old.ShowHiddenAchievements {
 		c.ach.clear()
+	}
+	if saved.NoControlAPI != old.NoControlAPI {
+		c.api.set(!saved.NoControlAPI)
 	}
 	if saved.AutoUpdate && !old.AutoUpdate {
 		NewUpdateService(c).Check()

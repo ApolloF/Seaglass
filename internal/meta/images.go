@@ -65,19 +65,55 @@ func (c *Client) saveImage(ctx context.Context, src string, kind Kind) (string, 
 	if err != nil {
 		return "", nil, err
 	}
+	if img, err = artOf(img, kind); err != nil {
+		return "", nil, err
+	}
+	return c.keepImage(img, kind)
+}
+
+// artOf checks and crops an image for a kind of art.
+func artOf(img image.Image, kind Kind) (image.Image, error) {
 	switch kind {
 	case Backdrop:
 		if img = crop16x9(img); img.Bounds().Dx() < minBackdropWidth {
-			return "", nil, errTooSmall
+			return nil, errTooSmall
 		}
 	case Logo:
 		// A title logo is wide; a square one is an icon (the Epic store
 		// lists its icon as the logo for some games).
 		if b := img.Bounds(); b.Dx()*10 < b.Dy()*13 {
-			return "", nil, errors.New("not a title logo")
+			return nil, errors.New("not a title logo")
 		}
 	}
-	return c.keepImage(img, kind)
+	return img, nil
+}
+
+// MaxArtFile is the largest picture file StoreArt takes.
+const MaxArtFile = 20 << 20
+
+// StoreArt stores a picture file's data (PNG, JPEG or WebP) as a game's
+// art of a kind, checked, cropped and re-encoded the way downloaded art
+// is, and returns its art URL for SetArt.
+func StoreArt(dir string, data []byte, kind Kind) (string, error) {
+	if len(data) > MaxArtFile {
+		return "", errors.New("the picture is larger than 20 MB")
+	}
+	_, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || format != "png" && format != "jpeg" && format != "webp" {
+		return "", errors.New("the picture must be a PNG, JPEG or WebP file")
+	}
+	img, err := decodeChecked(data)
+	if err != nil {
+		return "", err
+	}
+	if img, err = artOf(img, kind); err != nil {
+		return "", err
+	}
+	name, err := encodeAndStore(dir, fit(img, maxWidth[kind]), kind)
+	if err != nil {
+		return "", err
+	}
+	return artPrefix + name, nil
 }
 
 // loadImage downloads and decodes an image, within the size limits.

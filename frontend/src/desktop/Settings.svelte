@@ -131,6 +131,15 @@
             />
             <UpdateStatus />
           </div>
+          <div class="group">
+            <span class="glabel">Scripts</span>
+            <Toggle
+              checked={!s.noControlAPI}
+              title="Let scripts and other apps control Seaglass"
+              detail="Through seaglass-cli, next to Seaglass.exe: add games, change how they start and what they show, correct playtime. Any program running as you can use it, without asking."
+              onchange={(v) => set({ noControlAPI: !v })}
+            />
+          </div>
         {:else if tab === "library"}
           <div class="group">
             <Toggle checked={s.autoFolders} title="Look in common game folders" detail="Game and installer folders on every drive." onchange={(v) => set({ autoFolders: v })} />

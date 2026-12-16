@@ -308,11 +308,7 @@ func (p *profileState) applyAll() {
 		if len(ks) == 0 {
 			return 0, 0, false // not in the profile: the library keeps its own
 		}
-		var pt, lp int64
-		for _, k := range ks {
-			t := m.Games[k]
-			pt, lp = pt+t.Playtime, max(lp, t.LastPlayed)
-		}
+		pt, lp := m.Game(ks)
 		return pt, lp, true
 	})
 	unl := make(map[string]map[string]int64, len(m.Games))
