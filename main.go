@@ -74,7 +74,7 @@ func main() {
 	}
 	// Only the instance that runs keeps a crash log (a second one exited above).
 	app.CaptureCrashes()
-	if args.Play == 0 && !args.BigPicture && !args.Updated && app.ApplyPendingUpdate(version, args.Tray) {
+	if args.Play == 0 && !args.BigPicture && !args.Updated && !args.ForCLI && app.ApplyPendingUpdate(version, args.Tray) {
 		return // the new version takes over
 	}
 
@@ -132,7 +132,7 @@ func main() {
 					shell.EnterBigPicture()
 				case a.LeaveBigPicture:
 					shell.LeaveBigPicture()
-				case a.Tray, a.Updated: // already running
+				case a.Tray, a.Updated, a.ForCLI: // already running
 				default:
 					shell.OpenMain()
 				}
@@ -160,8 +160,9 @@ func main() {
 		// "--bigpicture": big picture for a game stream, this time only.
 		shell.EnterBigPicture()
 		shell.StartHidden()
-	case args.Tray:
+	case args.Tray, args.ForCLI:
 		// "--tray": started with Windows; only the tray icon until opened.
+		// "--for-cli": started by seaglass-cli, which wants the control pipe.
 		shell.StartHidden()
 	default:
 		shell.Start()

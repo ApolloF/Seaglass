@@ -27,6 +27,9 @@ import (
 const (
 	InstallerAsset = "Seaglass-setup.exe"
 	ExeAsset       = "Seaglass.exe"
+	// CLIAsset is the command line for scripts. Updates don't install it:
+	// it comes with the installer (or from the release).
+	CLIAsset = "seaglass-cli.exe"
 )
 
 // Feed is where releases come from.

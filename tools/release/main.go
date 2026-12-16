@@ -59,7 +59,7 @@ func originRepo() string {
 }
 
 // The files a release signs, besides the signature files themselves.
-var signed = []string{update.InstallerAsset, update.ExeAsset}
+var signed = []string{update.InstallerAsset, update.ExeAsset, update.CLIAsset}
 
 func main() {
 	if len(os.Args) < 2 {

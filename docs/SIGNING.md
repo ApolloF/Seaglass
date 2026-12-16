@@ -21,7 +21,7 @@ Unsigned (Authenticode), everything works; the differences are:
    - a project (for example `seaglass`), with GitHub as its trusted build system;
    - a signing policy (for example `release-signing`);
    - two **artifact configurations**:
-     - `binaries`: a zip holding `Seaglass.exe` and `uninstall.exe`, both signed as PE files;
+     - `binaries`: a zip holding `Seaglass.exe` and `uninstall.exe`, both signed as PE files (CI doesn't send `seaglass-cli.exe` yet: add it here first, then to the workflow's *Uninstaller for SignPath* and *Installer* steps);
      - `installer`: a zip holding `Seaglass-setup.exe`, signed as a PE file.
 3. In the GitHub repository's settings:
    - secret `SIGNPATH_API_TOKEN` (a SignPath CI user's API token);
@@ -53,7 +53,7 @@ Builds of branches and pull requests stay unsigned.
 | `SIGN_THUMBPRINT` | Or: the SHA-1 thumbprint of a certificate in the current user's store (a hardware token, a cloud HSM's local provider) |
 | `SIGN_TIMESTAMP_URL` | Timestamp server (default `http://timestamp.digicert.com`) |
 
-With the repository secrets `SIGN_PFX_BASE64` and `SIGN_PFX_PASSWORD`, CI signs `Seaglass.exe`, the uninstaller (while NSIS builds it, through `-DSIGN_CMD`) and `Seaglass-setup.exe` on every build. Since June 2023 publicly trusted code-signing keys must live in hardware, so a plain `.pfx` from a CA is rare; Azure Artifact Signing (a monthly fee) works through `signtool` with Microsoft's dlib instead.
+With the repository secrets `SIGN_PFX_BASE64` and `SIGN_PFX_PASSWORD`, CI signs `Seaglass.exe`, `seaglass-cli.exe`, the uninstaller (while NSIS builds it, through `-DSIGN_CMD`) and `Seaglass-setup.exe` on every build. Since June 2023 publicly trusted code-signing keys must live in hardware, so a plain `.pfx` from a CA is rare; Azure Artifact Signing (a monthly fee) works through `signtool` with Microsoft's dlib instead.
 
 ## Either way
 

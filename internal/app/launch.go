@@ -498,6 +498,9 @@ type Args struct {
 	Tray    bool  // --tray: start in the tray (at sign-in)
 	Quit    bool  // --quit: close the running Seaglass (installer)
 	Updated bool  // --updated: started by an update
+	// --for-cli: started by seaglass-cli to answer it; like --tray, but a
+	// pending update waits (the CLI is waiting for an answer).
+	ForCLI bool
 	// --bigpicture: open big picture for a game stream, without changing
 	// the settings; --leave-bigpicture puts the interface back afterwards.
 	BigPicture      bool
@@ -521,6 +524,8 @@ func ParseArgs(args []string) Args {
 			a.Quit = true
 		case "--updated":
 			a.Updated = true
+		case "--for-cli":
+			a.ForCLI = true
 		case "--diagnostics":
 			a.Diagnostics = true
 		case "--bigpicture":
