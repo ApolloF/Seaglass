@@ -214,3 +214,32 @@ func TestHiddenConsolesSurviveAnOlderPC(t *testing.T) {
 		t.Fatalf("hidden on the other PC: %v", got.HiddenSources)
 	}
 }
+
+// The command-line tool reads the control switch without touching the
+// file: a broken file stays where it is (Open would move it aside).
+func TestControlOffOnlyReads(t *testing.T) {
+	dir := t.TempDir()
+	if ControlOff(filepath.Join(dir, "missing.json")) {
+		t.Error("a missing file turns control off")
+	}
+	off := filepath.Join(dir, "off.json")
+	if err := os.WriteFile(off, []byte(`{"theme":"dark","noControlAPI":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !ControlOff(off) {
+		t.Error("the switch wasn't read")
+	}
+	broken := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(broken, []byte(`{not json`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ControlOff(broken) {
+		t.Error("a broken file turns control off")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+		t.Errorf("files changed: %d", len(entries))
+	}
+	if Open(filepath.Join(dir, "new.json")).Get().NoControlAPI {
+		t.Error("control is off by default")
+	}
+}

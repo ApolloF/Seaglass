@@ -71,6 +71,10 @@ type Settings struct {
 	// Updates
 	AutoUpdate bool `json:"autoUpdate"` // check GitHub for new versions and install them on the next start or while idle in the tray
 
+	// NoControlAPI closes the control pipe scripts and other programs use
+	// (seaglass-cli). Per PC: it's about what runs on this one.
+	NoControlAPI bool `json:"noControlAPI"`
+
 	// Welcomed: the first-start welcome was seen (or skipped).
 	Welcomed bool `json:"welcomed"`
 }
@@ -80,7 +84,7 @@ type Settings struct {
 // console games on emulators.
 var Sources = map[string]bool{
 	"steam": true, "epic": true, "gog": true, "ea": true, "ubisoft": true, "battlenet": true, "xbox": true,
-	"external": true, "standalone": true, "folder": true, "emulated": true,
+	"external": true, "standalone": true, "folder": true, "emulated": true, "manual": true,
 }
 
 // Defaults are the settings on first start.
@@ -215,6 +219,21 @@ func Open(path string) *Store {
 		break
 	}
 	return s
+}
+
+// ControlOff reports whether the settings file at path turns the control
+// pipe off. It only reads: a missing or unreadable file counts as on (the
+// pipe itself has the last word), and nothing is renamed or rewritten the
+// way Open does, so a command-line tool can check without side effects.
+func ControlOff(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var v struct {
+		NoControlAPI bool `json:"noControlAPI"`
+	}
+	return json.Unmarshal(b, &v) == nil && v.NoControlAPI
 }
 
 // DefaultPath is %APPDATA%\Seaglass\settings.json.

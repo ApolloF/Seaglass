@@ -44,6 +44,7 @@ let games: Game[] = [
   game({ title: "Tidebreaker", source: "installer", sourceLabel: "Standalone", external: true, steamAppId: 2840770, how: "Installer entry in Windows", matchHow: "Matched by title", confidence: 85, playtime: 2 * 3600, lastPlayed: now - 2 * day, sizeBytes: 90e9 }),
   game({ title: "Brass Circuit", source: "folder", sourceLabel: "Folder", how: "Game folder in D:\\Games", matchHow: "Matched by title", confidence: 80, playtime: 3 * 3600, lastPlayed: now - 5 * day, padMode: "xbox", sizeBytes: 12e9 }),
   game({ title: "Copper Fields", source: "gog", sourceLabel: "GOG", installed: false, playtime: 21 * 3600, lastPlayed: now - 700 * day }),
+  game({ title: "Lantern Keep", source: "manual", sourceLabel: "Added by hand", how: "Added by hand", matchHow: "Added by hand", confidence: 100, exe: "D:\\Tools\\Lantern\\start.cmd", userExe: true, playtime: 4 * 3600, lastPlayed: now - 6 * day }),
   // Console games on emulators, with two copies of one game (two regions).
   consoleGame("Tidewater Legends (BLES00001)", "Tidewater Legends", "PS3", "RPCS3", "BLES00001", { playtime: 5 * 3600, lastPlayed: now - 4 * day }),
   consoleGame("Tidewater Legends (BLES00002)", "Tidewater Legends", "PS3", "RPCS3", "BLES00002", {}),
@@ -150,6 +151,7 @@ let settings: Settings = {
   sameSettings: true,
   askWhoPlays: false,
   autoUpdate: true,
+  noControlAPI: false,
   achievements: true,
   showHiddenAchievements: false,
   // ?welcome=1 shows the first-start welcome.

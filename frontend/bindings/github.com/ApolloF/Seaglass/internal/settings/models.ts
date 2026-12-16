@@ -163,6 +163,12 @@ export interface Settings {
     "autoUpdate": boolean;
 
     /**
+     * NoControlAPI closes the control pipe scripts and other programs use
+     * (seaglass-cli). Per PC: it's about what runs on this one.
+     */
+    "noControlAPI": boolean;
+
+    /**
      * Welcomed: the first-start welcome was seen (or skipped).
      */
     "welcomed": boolean;
