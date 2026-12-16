@@ -4,11 +4,12 @@ What each version of Seaglass (WaterLauncher until 1.4) changed and why, newest 
 
 Alongside Seaglass: [gamekit](https://github.com/ApolloF/gamekit) v0.1.0, Syncer 0.15.0 and DLSS Updater 1.4.1.
 
-## 1.13.1 (unreleased): console games launched through another copy of the emulator
+## 1.14.0 (unreleased): games started by a script, console games launched through another copy of the emulator
 
 A console game started through a boot script that runs its own copy of the emulator was never seen running: Skylanders Giants, started by a PowerShell script that asks a figure portal's controller to boot it, ran in the controller's RPCS3 (`C:\Emulators\PortalController\rpcs3`), not the one Seaglass found, so the session stayed *Starting* while the script ran and ended without counting playtime.
 
 - While a console game runs, a process whose program has the emulator's file name (`rpcs3.exe`, `Dolphin.exe`, `Cemu.exe`, from the scan, any case) is the game from any folder too (`launch.Plan.ExeNames`), next to the processes from the emulator's folder. Only ones that started after Play count, as before, so an emulator that was open already doesn't. The folder of a program picked in the launch options still isn't tracked, so a launcher that stays in the tray doesn't keep the session going. PC games are tracked as before.
+- **Scripts as the program.** Choose program also takes a `.cmd` or `.bat` (a game that starts through a script, like `series-x.cmd` running a PowerShell launcher). It starts through `cmd.exe` in a minimized console that doesn't take the focus, in the script's folder; arguments with `& | < > ^ % !` are refused so they can't run anything else. Playtime ignores `cmd.exe`, PowerShell and console hosts: the session follows the programs the script starts and ends when they exit, even with the console still open at `pause`. Scans still look for `.exe` only.
 
 ## 1.13.0 (2026-10-29): emulated games
 

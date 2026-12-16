@@ -68,7 +68,8 @@ func CommandLine(exe, args string) string {
 }
 
 // StartProcess starts exe with a raw argument string in workDir, detached
-// from Seaglass. It never goes through a shell. When the game asks for
+// from Seaglass. A .cmd or .bat runs through cmd.exe in a minimized console
+// (see startScript); anything else never goes through a shell. When the game asks for
 // administrator rights, Windows shows its UAC prompt.
 func StartProcess(exe, args, workDir string) (int, error) {
 	if !filepath.IsAbs(exe) || !IsFile(exe) {
@@ -76,6 +77,9 @@ func StartProcess(exe, args, workDir string) (int, error) {
 	}
 	if workDir == "" || !IsDir(workDir) {
 		workDir = filepath.Dir(exe)
+	}
+	if IsScript(exe) {
+		return startScript(exe, args, workDir)
 	}
 	cmd := exec.Command(exe)
 	cmd.Dir = workDir
