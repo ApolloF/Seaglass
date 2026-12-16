@@ -22,14 +22,28 @@ var helpers = map[string]bool{
 	"werfault.exe":            true,
 }
 
-func isHelper(path string) bool { return helpers[strings.ToLower(filepath.Base(path))] }
+// shellHosts run a script or hold its console open (a .cmd waiting at
+// pause). They are never the game, but what a script starts through them
+// is: the tree rule still reaches the programs below them.
+var shellHosts = map[string]bool{
+	"cmd.exe":         true,
+	"powershell.exe":  true,
+	"pwsh.exe":        true,
+	"conhost.exe":     true,
+	"openconsole.exe": true,
+}
+
+func isHelper(path string) bool {
+	n := strings.ToLower(filepath.Base(path))
+	return helpers[n] || shellHosts[n]
+}
 
 // procInfo is what is known about one process id.
 type procInfo struct {
 	path    string
 	started uint64
 	game    bool
-	helper  bool // a crash handler: never counts as the game
+	helper  bool // a crash handler or shell host: never counts as the game
 	misses  int  // failed lookups of its exe so far
 }
 

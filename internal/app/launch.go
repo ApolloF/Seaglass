@@ -297,6 +297,11 @@ func (c *Core) plan(g library.Game) launch.Plan {
 		// portal's controller first); it's waited for while it runs.
 		starter = 15 * time.Minute
 	}
+	if platform.IsScript(g.Exe) && g.Console == nil {
+		// A script can take a while to start the game (its own checks, a
+		// launcher first); it's waited for while it runs.
+		starter = 15 * time.Minute
+	}
 	detect := 2 * time.Minute // a UAC prompt can wait a while
 	if r == RouteStore || r == RouteSteamInput {
 		detect = 5 * time.Minute // stores update, sign in, build shader caches

@@ -143,7 +143,9 @@ type Plan struct {
 	// Processes from Dirs that ran before the game was started aren't it
 	// (the emulator, open already). While the started program still runs
 	// (a boot script that's slow to start the emulator), the game is
-	// waited for up to StarterTimeout rather than DetectTimeout.
+	// waited for up to StarterTimeout rather than DetectTimeout. A
+	// StarterTimeout alone does the same for a script, which counts every
+	// program it starts, not only those from Dirs.
 	FolderOnly bool
 	// ExeNames are program file names (rpcs3.exe) that are the game from
 	// any folder: a boot script can start another copy of the emulator.
@@ -385,7 +387,7 @@ func (m *Manager) follow(ctx context.Context, p Plan, pid uint32, before map[uin
 	}
 	starterTimeout := max(p.StarterTimeout, timeout)
 	starterName := ""
-	if p.FolderOnly && pid != 0 {
+	if (p.FolderOnly || p.StarterTimeout > 0) && pid != 0 {
 		starterName = "?" // learned from the first snapshot it's in
 	}
 	began := m.now()

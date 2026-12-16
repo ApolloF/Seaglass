@@ -171,6 +171,47 @@ func TestLauncherHandoff(t *testing.T) {
 	}
 }
 
+// A .cmd waiting at pause is never the game: the session follows the
+// program the script's PowerShell started, and ends when that exits.
+func TestScriptSessionEndsWhenGameExits(t *testing.T) {
+	cmd := platform.Proc{PID: 100, PPID: 1, Name: "cmd.exe"}
+	ps := platform.Proc{PID: 110, PPID: 100, Name: "powershell.exe"}
+	game := platform.Proc{PID: 120, PPID: 110, Name: "larp.exe"}
+	f := &fakePC{
+		paths: map[uint32]string{100: `C:\Windows\System32\cmd.exe`, 110: `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, 120: `E:\Elsewhere\larp.exe`},
+		frames: [][]platform.Proc{
+			{cmd}, {cmd, ps}, {cmd}, {cmd, ps}, {cmd, ps, game}, {cmd, ps, game}, {cmd, ps, game}, {cmd}, {cmd}, {cmd}, {cmd}, {cmd}, {cmd},
+		},
+	}
+	m, r := newTest(f)
+	var played int64
+	// The script is slow to start the game: longer than the detect timeout.
+	_ = m.Launch(context.Background(), Plan{DetectTimeout: 4 * time.Second, StarterTimeout: time.Hour,
+		Start:  func() (uint32, string, error) { return 100, "direct", nil },
+		Played: func(s int64) { played += s }})
+	s := wait(t, r)
+	if s.Phase != Ended || s.Note != "" || played == 0 || played > 8 {
+		t.Errorf("phase %s, note %q, played %d; want ended by the game exiting with some playtime", s.Phase, s.Note, played)
+	}
+}
+
+// Without a game ever appearing, a script's shell hosts alone don't start a session.
+func TestShellHostsAreNotTheGame(t *testing.T) {
+	cmd := platform.Proc{PID: 100, PPID: 1, Name: "cmd.exe"}
+	conhost := platform.Proc{PID: 101, PPID: 100, Name: "conhost.exe"}
+	f := &fakePC{
+		paths:  map[uint32]string{100: `C:\Windows\System32\cmd.exe`, 101: `C:\Windows\System32\conhost.exe`},
+		frames: [][]platform.Proc{{cmd, conhost}},
+	}
+	m, r := newTest(f)
+	_ = m.Launch(context.Background(), Plan{DetectTimeout: 10 * time.Second,
+		Start: func() (uint32, string, error) { return 100, "direct", nil }})
+	s := wait(t, r)
+	if s.StartedAt != 0 || s.Note == "" {
+		t.Errorf("session = %+v; want no game seen", s)
+	}
+}
+
 // A gap between a launcher and its game: gone, then back, then gone for good.
 func TestGoneAndBack(t *testing.T) {
 	game := platform.Proc{PID: 100, PPID: 1, Name: "game.exe"}

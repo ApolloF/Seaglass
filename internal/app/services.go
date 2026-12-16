@@ -121,7 +121,7 @@ func pickProgram(g library.Game) (string, error) {
 	d := application.Get().Dialog.OpenFile().
 		SetTitle("Choose the program that starts "+g.DisplayTitle()).
 		CanChooseFiles(true).CanChooseDirectories(false).
-		AddFilter("Programs", "*.exe")
+		AddFilter("Programs and scripts", "*.exe;*.cmd;*.bat")
 	if g.Dir != "" {
 		d.SetDirectory(g.Dir)
 	}
@@ -130,10 +130,19 @@ func pickProgram(g library.Game) (string, error) {
 		return "", err
 	}
 	p = filepath.Clean(p)
-	if !strings.EqualFold(filepath.Ext(p), ".exe") || !platform.IsFile(p) {
-		return "", errors.New("please choose a program (.exe)")
+	if !isProgram(p) {
+		return "", errProgram
 	}
 	return p, nil
+}
+
+// errProgram is the refusal for a pick that isn't a program or script.
+var errProgram = errors.New("please choose a program (.exe, .cmd or .bat)")
+
+// isProgram reports whether p is a file Seaglass can start: a program, or
+// a batch script (only picked by hand, scans look for programs).
+func isProgram(p string) bool {
+	return (strings.EqualFold(filepath.Ext(p), ".exe") || platform.IsScript(p)) && platform.IsFile(p)
 }
 
 // PickProgram lets the user pick a program for the game's launch options
