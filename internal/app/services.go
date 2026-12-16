@@ -213,8 +213,15 @@ func (s *LibraryService) SetLaunch(id int64, exe, args, quitArgs string) (librar
 		if p, ok := s.c.picked.Load(id); !ok || !strings.EqualFold(p.(string), exe) {
 			return g, errors.New("choose the program with Choose program…")
 		}
-		if !strings.EqualFold(filepath.Ext(exe), ".exe") || !platform.IsFile(exe) {
-			return g, errors.New("please choose a program (.exe)")
+		if !isProgram(exe) || !platform.IsFile(exe) {
+			return g, errProgram
+		}
+	}
+	if platform.IsScript(exe) {
+		for _, a := range []string{args, quitArgs} {
+			if err := platform.CheckScriptArgs(a); err != nil {
+				return g, err
+			}
 		}
 	}
 	if same && args == g.Args && quitArgs == g.QuitArgs {

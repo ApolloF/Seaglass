@@ -390,3 +390,34 @@ func TestConsoleProfileKey(t *testing.T) {
 		t.Fatalf("key %q", k)
 	}
 }
+
+// A script picked in Launch options is taken like a program, and
+// arguments cmd.exe would read as extra commands are refused before
+// anything is asked.
+func TestSetLaunchTakesScripts(t *testing.T) {
+	asked := 0
+	old := confirmLaunch
+	confirmLaunch = func(_, _ string) bool { asked++; return true }
+	t.Cleanup(func() { confirmLaunch = old })
+	c := ctlTestCore(t, false, nil, nil)
+	s := NewLibraryService(c)
+	dir := t.TempDir()
+	game := filepath.Join(dir, "game.exe")
+	script := filepath.Join(dir, "series-x.cmd")
+	for _, p := range []string{game, script} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Lib.ApplyScan([]library.Found{{Key: platform.Key(dir), Title: "G", SortTitle: "g", Source: "folder", Dir: dir, Exe: game, WorkDir: dir}}, time.Now())
+	id := c.Lib.Games()[0].ID
+
+	c.picked.Store(id, script)
+	if _, err := s.SetLaunch(id, script, "-x & calc", ""); err == nil || asked != 0 {
+		t.Fatalf("unsafe script arguments: err %v, asked %d", err, asked)
+	}
+	g, err := s.SetLaunch(id, script, `-SeriesS "two words"`, "")
+	if err != nil || g.Exe != script || !g.UserExe || asked != 1 {
+		t.Fatalf("err %v, asked %d, game %+v", err, asked, g)
+	}
+}
