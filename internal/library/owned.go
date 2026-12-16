@@ -55,7 +55,7 @@ func (s *Store) ApplyOwned(store string, list []Owned, now time.Time) (added, re
 	// can share one). The mark this store gave them is set again below.
 	local := map[string][]*Game{}
 	for _, g := range s.games {
-		if id := g.storeID(store); id != "" && !g.IsOwnedOnly() {
+		if id := g.storeID(store); id != "" && !g.IsOwnedOnly() && !g.IsManual() {
 			local[strings.ToLower(id)] = append(local[strings.ToLower(id)], g)
 			if g.Owned && strings.HasPrefix(g.InstallURI, installScheme(store)) {
 				g.Owned, g.InstallURI = false, ""
@@ -153,7 +153,7 @@ func (s *Store) mergeOwnedLocked() {
 		if local == nil {
 			local = map[string]*Game{}
 			for _, g := range s.games {
-				if g.IsOwnedOnly() {
+				if g.IsOwnedOnly() || g.IsManual() {
 					continue
 				}
 				for _, st := range []string{"steam", "gog", "epic"} {

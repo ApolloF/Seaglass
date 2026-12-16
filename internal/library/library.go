@@ -25,7 +25,7 @@ type Game struct {
 	CustomTitle string `json:"customTitle,omitempty"`
 	SortTitle   string `json:"sortTitle"`
 
-	Source      string `json:"source"`      // steam, epic, gog, ea, ubisoft, battlenet, xbox, installer, shortcut, folder
+	Source      string `json:"source"`      // steam, epic, gog, ea, ubisoft, battlenet, xbox, installer, shortcut, folder, emulator, manual
 	SourceLabel string `json:"sourceLabel"` // "Steam", "External copy", "DRM-free · GOG", …
 	External    bool   `json:"external"`
 	Emulator    string `json:"emulator,omitempty"`
@@ -84,6 +84,9 @@ type Game struct {
 	Console *Console `json:"console,omitempty"`
 
 	Meta *Meta `json:"meta,omitempty"`
+	// User is what the user set in place of Meta's details; the metadata
+	// worker never touches it (see WithUser).
+	User *UserMeta `json:"user,omitempty"`
 }
 
 // Console is what's known about a console game played on an emulator.
@@ -335,7 +338,7 @@ func (s *Store) ApplyScanOf(found []Found, now time.Time, looked func(key string
 	ts := now.Unix()
 	first := true // the very first scan: nothing found on this PC before
 	for _, g := range s.games {
-		if !g.IsOwnedOnly() {
+		if !g.IsOwnedOnly() && !g.IsManual() {
 			first = false
 			break
 		}
@@ -394,7 +397,7 @@ func (s *Store) ApplyScanOf(found []Found, now time.Time, looked func(key string
 		}
 	}
 	for k, g := range s.byKey {
-		if !seen[k] && g.Installed && (looked == nil || looked(k)) {
+		if !seen[k] && g.Installed && !g.IsManual() && (looked == nil || looked(k)) {
 			g.Installed = false
 			removed++
 		}
@@ -478,6 +481,13 @@ func copyGame(g *Game) Game {
 		m.Genres = append([]string(nil), g.Meta.Genres...)
 		m.ArtOverrides = append([]string(nil), g.Meta.ArtOverrides...)
 		c.Meta = &m
+	}
+	if g.User != nil {
+		u := *g.User
+		u.Developers = append([]string(nil), g.User.Developers...)
+		u.Publishers = append([]string(nil), g.User.Publishers...)
+		u.Genres = append([]string(nil), g.User.Genres...)
+		c.User = &u
 	}
 	return c
 }
