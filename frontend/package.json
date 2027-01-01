@@ -15,7 +15,7 @@
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
-    "@wailsio/runtime": "3.1.0"
+    "@wailsio/runtime": "3.2.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
@@ -24,7 +24,7 @@
     "svelte-check": "^4.8.2",
     "tslib": "^2.6.2",
     "typescript": "^5.2.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.0.4"
   }
 }
